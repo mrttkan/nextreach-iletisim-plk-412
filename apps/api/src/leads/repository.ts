@@ -78,7 +78,7 @@ export function findById(db: DatabaseSync, id: string): Result<Lead | null> {
 export function findRecentByEmail(db: DatabaseSync, email: string, since: Date): Result<Lead | null> {
   return attempt(() => {
     const row = db
-      .prepare('SELECT * FROM leads WHERE email = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1')
+      .prepare('SELECT * FROM leads WHERE lower(trim(email)) = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1')
       .get(email, since.toISOString()) as Row | undefined;
     return row ? toLead(row) : null;
   });
@@ -109,8 +109,14 @@ export function markSent(db: DatabaseSync, id: string, crmId: string | null, at:
   return attempt(() => {
     db.prepare(
       `UPDATE leads SET crm_status = 'sent', crm_id = COALESCE(?, crm_id), crm_last_error = NULL, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ? AND consent = 1`,
     ).run(crmId, at.toISOString(), id);
+  });
+}
+
+export function recordDeferral(db: DatabaseSync, id: string, message: string, at: Date): Result<void> {
+  return attempt(() => {
+    db.prepare(`UPDATE leads SET crm_last_error = ?, updated_at = ? WHERE id = ?`).run(message, at.toISOString(), id);
   });
 }
 
@@ -131,9 +137,27 @@ export function markFailed(db: DatabaseSync, id: string, message: string, at: Da
   });
 }
 
-export function insertCrmEvent(db: DatabaseSync, eventId: string, leadId: string, type: string, at: Date): Result<void> {
+// Aynı event_id yeniden gelirse false döner.
+export function insertCrmEvent(db: DatabaseSync, eventId: string, leadId: string, type: string, at: Date): Result<boolean> {
   return attempt(() => {
-    db.prepare('INSERT INTO crm_events (event_id, lead_id, type, received_at) VALUES (?, ?, ?, ?)')
+    const result = db.prepare('INSERT OR IGNORE INTO crm_events (event_id, lead_id, type, received_at) VALUES (?, ?, ?, ?)')
       .run(eventId, leadId, type, at.toISOString());
+    return Number(result.changes) > 0;
+  });
+}
+
+export function requeueLead(db: DatabaseSync, id: string, at: Date): Result<void> {
+  return attempt(() => {
+    db.prepare(`UPDATE leads SET crm_status = 'pending', crm_attempts = 0, updated_at = ? WHERE id = ? AND consent = 1`)
+      .run(at.toISOString(), id);
+  });
+}
+
+export function markMissingFromCrm(db: DatabaseSync, id: string, at: Date): Result<void> {
+  return attempt(() => {
+    db.prepare(
+      `UPDATE leads SET crm_status = CASE WHEN consent = 1 THEN 'pending' ELSE 'failed' END, crm_id = NULL,
+         crm_attempts = 0, crm_last_error = ?, updated_at = ? WHERE id = ?`,
+    ).run('Hasat\'ta kaydı yok (mutabakat); yeniden gönderilecek', at.toISOString(), id);
   });
 }

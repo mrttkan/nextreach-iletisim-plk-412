@@ -7,3 +7,8 @@ export function now(): Date {
   }
   return new Date();
 }
+
+// Retry-After için; NEXTREACH_NOW sabit saatinde de akar.
+export function monotonicMs(): number {
+  return performance.now();
+}

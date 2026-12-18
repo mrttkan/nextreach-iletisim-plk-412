@@ -1,5 +1,5 @@
 import { loadConfig } from './config.ts';
-import { startSyncWorker } from './crm/sync-worker.ts';
+import { reconcileWithHasat, startSyncWorker } from './crm/sync-worker.ts';
 import { openDatabase } from './db.ts';
 import { createApp } from './http/server.ts';
 import { log } from './shared/log.ts';
@@ -18,7 +18,9 @@ if (!opened.ok) {
 }
 const db = opened.value;
 
-const server = createApp({ db });
+const server = createApp({ db, crm: config.value });
+// Eski sürümün kaybettiği talepleri geri getirir.
+void reconcileWithHasat(db, config.value);
 const worker = startSyncWorker(db, config.value, syncIntervalMs);
 
 server.listen(port, () => {
