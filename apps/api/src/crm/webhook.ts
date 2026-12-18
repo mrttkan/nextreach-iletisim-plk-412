@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { findById, insertCrmEvent, markFailed, markSent } from '../leads/repository.ts';
+import { findById, insertCrmEvent, markSent } from '../leads/repository.ts';
 import { now } from '../shared/clock.ts';
 import { log } from '../shared/log.ts';
 import { appError, err, ok } from '../shared/result.ts';
@@ -29,16 +29,17 @@ export function handleCrmWebhook(db: DatabaseSync, body: unknown): Result<{ lead
 
   const found = event.data.external_ref ? findById(db, event.data.external_ref) : ok(null);
   if (!found.ok) return found;
-  if (!found.value) return err(appError('not_found', `Talep bulunamadı: ${event.data.external_ref ?? '-'}`));
+  if (!found.value) {
+    // Bizim açmadığımız kayıt (ör. ERP aynı hesabı kullanıyor); 2xx dışı cevap yalnız hata log'u üretir.
+    log.warn('crm.webhook_unknown_lead', { event: event.id, crm_id: event.data.id });
+    return ok({ leadId: null });
+  }
   const lead = found.value;
 
   const at = now();
   const recorded = insertCrmEvent(db, event.id, lead.id, event.type, at);
-  if (!recorded.ok) {
-    markFailed(db, lead.id, `webhook ${event.id}: ${recorded.error.message}`, at);
-    log.warn('crm.webhook_failed', { event: event.id, lead: lead.id, code: recorded.error.code });
-    return recorded;
-  }
+  if (!recorded.ok) return recorded;
+  if (!recorded.value) return ok({ leadId: lead.id }); // aynı olay yeniden geldi (teslim en az bir kez)
   const saved = markSent(db, lead.id, event.data.id, at);
   if (!saved.ok) return saved;
   log.info('crm.webhook', { event: event.id, lead: lead.id, crm_id: event.data.id });
