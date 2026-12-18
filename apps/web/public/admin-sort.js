@@ -5,7 +5,8 @@ const ISTANBUL_OFFSET_MS = 3 * HOUR_MS;
 const OPEN_MS = 9 * HOUR_MS;
 const CLOSE_MS = 18 * HOUR_MS;
 
-function deadlineMs(lead) {
+// Sunucudaki eski respond_by değerleri UTC mesaisiyle yazıldı; ekran süreyi buradan (İstanbul) alır.
+export function deadlineMs(lead) {
   let t = Date.parse(lead.created_at) + ISTANBUL_OFFSET_MS;
   let remaining = (lead.urgent ? 2 : 18) * HOUR_MS;
   while (remaining > 0) {
@@ -24,9 +25,30 @@ function deadlineMs(lead) {
   return t - ISTANBUL_OFFSET_MS;
 }
 
+export function isAfterHours(createdAt) {
+  const ist = new Date(Date.parse(createdAt) + ISTANBUL_OFFSET_MS);
+  const d = ist.getUTCDay();
+  const h = ist.getUTCHours();
+  return d === 0 || d === 6 || h < 9 || h >= 18;
+}
+
 export function sortLeads(leads) {
   return leads
-    .map((lead) => ({ lead, due: deadlineMs(lead) }))
-    .sort((a, b) => a.due - b.due || a.lead.created_at.localeCompare(b.lead.created_at))
+    .map((lead) => ({ lead, top: lead.urgent || isAfterHours(lead.created_at) ? 0 : 1, due: deadlineMs(lead) }))
+    .sort((a, b) => a.top - b.top || a.due - b.due || a.lead.created_at.localeCompare(b.lead.created_at))
     .map((entry) => entry.lead);
+}
+
+export function filterLeads(leads, { q = '', urgentOnly = false, from = '', to = '' } = {}) {
+  const needle = q.trim().toLocaleLowerCase('tr');
+  return leads.filter((lead) => {
+    if (urgentOnly && !lead.urgent) return false;
+    if (needle && !`${lead.company ?? ''} ${lead.email ?? ''}`.toLocaleLowerCase('tr').includes(needle)) return false;
+    if (from || to) {
+      const day = new Date(Date.parse(lead.created_at) + ISTANBUL_OFFSET_MS).toISOString().slice(0, 10);
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+    }
+    return true;
+  });
 }

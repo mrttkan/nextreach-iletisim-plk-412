@@ -10,13 +10,20 @@
   <header class="site">
     <strong class="brand">NextReach · Talepler</strong>
     <span id="summary" class="muted">Yükleniyor…</span>
+    <button type="button" id="reconcile">Hasat ile eşitle</button>
     <button type="button" id="refresh">Yenile</button>
   </header>
   <main>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Firma veya e-posta ara">
+      <label><input id="urgent-only" type="checkbox"> Yalnız acil</label>
+      <input id="from" type="date" aria-label="Başlangıç tarihi">
+      <input id="to" type="date" aria-label="Bitiş tarihi">
+    </div>
     <table id="leads">
       <thead>
         <tr>
-          <th>Geliş</th><th>Ad</th><th>E-posta</th><th>Firma</th><th>Son mesaj</th><th>İşaret</th><th>Yanıt süresi</th>
+          <th>Geliş</th><th>Ad</th><th>E-posta</th><th>Firma</th><th>Son mesaj</th><th>İşaret</th><th>Yanıt süresi</th><th>CRM</th>
         </tr>
       </thead>
       <tbody></tbody>
