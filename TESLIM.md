@@ -1,42 +1,54 @@
 # Teslim notu
 
-<!-- Yedi bölümün başlıklarını değiştirmeyin; npm run teslim sözcük sınırlarını denetler. Bu yorumlar sayılmaz. -->
-
 ## 1. Öncelik
 
-<!-- En çok 200 sözcük. İlk 15 dakikada yazıp commit edin, sonda güncelleyin: neyi hangi sırayla yapacaksınız, neyi yapmayacaksınız, neden. -->
+Zarara göre sıra:
+1. **Kaybolan talepler**: ekip yalnız Hasat'tan çalışıyor.
+2. **Çift kayıt**: rastgele `Idempotency-Key`, normalleştirilmeyen e-posta, tekrar webhook.
+3. **Saat dilimi**: yanıt süresi (UTC) ve kapanış mesajı (tarayıcı saati) → İstanbul saati.
+4. **KVKK**: telefon log'a yazılıyor.
+5. **T1** (zorunlu): CRM durumu, «Yeniden dene» ve mutabakat.
+6. **T2, T3, T5, T7**: acil/mesai dışı üstte, anlık aktarım, arama/filtre, koyu sohbet teması.
 
-Sıra, müşteriye verdiği zarara göre:
-
-1. **Kaybolan talepler**: ekip yalnız Hasat'tan çalışıyor, oraya düşmeyen müşteri aranmıyor. Log'da 429 alan talepler `sent` görünüyor.
-2. **Çift kayıt**: her denemede değişen `Idempotency-Key`, normalleştirilmeyen e-posta, tekrar gelen webhook.
-3. **Yanlış yanıt süresi ve kapanış mesajı**: UTC ve tarayıcı saati yerine İstanbul saati.
-4. **KVKK**: telefon log'a yazılıyor (şikâyette yok, hemen kapatılmalı).
-5. **T1** (zorunlu): kayıp talepleri geri getiren de bu.
-6. Süre kalırsa **T2** ve **T3**; ikisi küçük, satış ekibine doğrudan yarıyor.
-
-Her arızaya regresyon testi. **T4** (herkese açık, telefonlu CSV) KVKK'ya aykırı, reddedilecek. **T5–T7** bu sürede değeri en düşük işler.
+**T4** (telefonlu açık CSV) KVKK'ya aykırı, reddedildi; **T6** (temsilci adı/telefonu) veri/onay eksikliği nedeniyle ertelendi.
 
 ## 2. Hata notları
 
-<!-- En çok 400 sözcük. Her arıza için: belirti, hipotez, kanıt, düzeltme, regresyon testi. -->
+1. **Kaybolan talepler.** 10:00'da (ERP, aynı anahtar) dört `429 crm_id=-`; `pushLead` <500'ü başarı sayıp `crm_id`'siz `sent` yapıyor. `SQLITE_BUSY` neden değil (`busy_timeout`/WAL eklendi). Düzeltme: yalnız 200/201+id; 429'da `Retry-After` kapısı, `pending`. Test: `crm-sync`.
+2. **Çift kayıt.** `ld_8e3a7c05b1d9` → `hl_10449`/`hl_10450`; anahtar rastgeleydi. Düzeltme: anahtar=`lead.id`, zaman aşımı 10 sn. Test: kopan cevap.
+3. **Büyük harf e-posta.** `Hakan.Ozturk@MarmaraBoya` iki talep açtı. Düzeltme: küçük harf+kırpma (eski satırlar dahil).
+4. **Tekrar webhook.** `evt_7788` `UNIQUE` → `failed`/500. Düzeltme: `INSERT OR IGNORE`, 200. Test: `webhook.test.ts`.
+5. **Yanıt süresi.** UTC mesaisi Cuma 18:30 için «20:30» üretiyordu. Düzeltme: İstanbul saati; ekran eski kayıtları da İstanbul'a göre gösterir.
+6. **Kapanış mesajı.** `closingMessage` tarayıcı saatindeydi (Berlin'de yanlış). Düzeltme/test: İstanbul saati, `TZ=Europe/Berlin`.
+7. **KVKK.** `lead.received` telefonu log'luyordu. Test: log'da kişisel veri yok.
 
 ## 3. Kararlar
 
-<!-- 3–5 karar, en çok 300 sözcük. Her biri için: seçtiğiniz, reddettiğiniz seçenek, neden, hangi koşulda fikriniz değişir. -->
+1. **`Idempotency-Key = lead.id`**; ön arama yok (hız sınırını yer). 24 saatten eski kayıplar mutabakatla yakalanır; anahtar ömrü kısalırsa ön kontrol eklerim.
+2. **429'da `Retry-After` kapısı**, üstel bekleme değil (ERP'ye ayrı anahtar açılırsa sadeleşir).
+3. **«CRM'de» = `sent`+`crm_id`.** Liste eksikse durum değişmez. T3 yeni rızalı talebi arka planda gönderir (yanıtı bloke etmez; senkron garanti istenirse await edilir).
+4. **T4 reddedildi** (KVKK); **T6 ertelendi** (temsilci verisi ve onay gelirse eklenir).
 
 ## 4. Sorular ve varsayımlar
 
-<!-- En çok 150 sözcük. Müşteriye soracağınız sorular ve onların yerine kullandığınız varsayımlar. -->
+- ERP'ye ayrı Hasat anahtarı açılabilir mi? (Varsayım: hayır)
+- Pazartesi çift kayıtlarından hangisi kalacak? (Varsayım: ilki)
+- Hasat'a gitmiş talebe gelen ek mesaj Hasat'a da yazılsın mı? (Varsayım: hayır)
+- Eski log'lardaki telefonlar silinsin mi? (Pelikan BT onayı)
+- T6 için temsilci listesi ve telefon paylaşım onayı verilecek mi?
 
 ## 5. YZ kullanımı
 
-<!-- En çok 250 sözcük. Hangi aracı neyde kullandınız, neyi değiştirdiniz ya da reddettiniz, nasıl doğruladınız. -->
+Çoklu-ajan aracım **Kovan** ile **Claude Code (Opus 5.5)**, **Gemini 4 Neon** ve **Codex (GPT-6.3 Astra)** yönettim: biri kod/test yazarken diğerleri diff denetimi yaptı. Öncelik, T4 reddi ve T6 ertelemesi bana ait; her retry'da tam liste okuma önerisini reddettim. Kırmızı testle düzeltilenler: ilk sayfa 429, `crm_id`'li `failed`, eşzamanlı retry. Doğrulama: 29 test, 65 kaos talebi ve canlı tarayıcı testi.
 
 ## 6. Müşteriye not
 
-<!-- En çok 150 sözcük. Selin Arıkan'a, teknik olmayan dille: ne oldu, ne düzeldi, ne bekliyor. -->
+Selin Hanım merhaba,
+
+Pazartesi kampanyasında Hasat sınırı dolunca sistem reddi başarı sanıp bazı talepleri kaybetti; yavaş cevaplarda çift kayıt, büyük harfli e-postada ayrı talep oluştu; yanıt süreleri ve bot mesajı İstanbul saatinde değildi. Hepsi düzeltildi. Yönetici ekranına CRM durumu, «Yeniden dene», arama/filtre ve acil/mesai dışı önceliği eklendi; yeni talepler beklemeden Hasat'a gidiyor, sohbet penceresi koyu temada.
+
+Sizden: çift kayıtların birleştirilmesi. Telefonlu açık CSV'yi KVKK nedeniyle yapmadık; kişisel verisiz özet önerebiliriz. Fiyat sorusunda temsilci için liste ve onayınızı bekliyoruz.
 
 ## 7. Süre
 
-<!-- Puanlanmaz. Bölüm bölüm yaklaşık kaç dakika harcadınız. -->
+Kurulum 15, arızalar/T1 35, T2/T3/T5/T7 25, Kovan 15, kendi okuma/doğrulama 30 dk; toplam ~120 dk (2 sa).
