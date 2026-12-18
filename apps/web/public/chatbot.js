@@ -83,15 +83,17 @@ export function nextReply(state, rawInput) {
   };
 }
 
+// Mesai her zaman İstanbul saatiyle (UTC+3); ziyaretçinin tarayıcı saati (getHours) kullanılmaz.
 export function closingMessage(now) {
-  const day = now.getDay();
-  const hour = now.getHours();
+  const istanbul = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const day = istanbul.getUTCDay();
+  const hour = istanbul.getUTCHours();
   const weekday = day >= 1 && day <= 5;
   if (weekday && hour >= 9 && hour < 18) {
     return 'Teşekkürler! Talebiniz ekibimize ulaştı; mesai saatlerimiz içindeyiz, kısa sürede size dönüyoruz.';
   }
-  const next = new Date(now);
-  if (!(weekday && hour < 9)) next.setDate(next.getDate() + 1);
-  while (next.getDay() === 0 || next.getDay() === 6) next.setDate(next.getDate() + 1);
-  return `Teşekkürler! Talebiniz ekibimize ulaştı. Şu an mesai dışındayız; ekibimiz ${DAY_NAMES[next.getDay()]} 09:00'dan itibaren size dönecek.`;
+  const next = new Date(istanbul);
+  if (!(weekday && hour < 9)) next.setUTCDate(next.getUTCDate() + 1);
+  while (next.getUTCDay() === 0 || next.getUTCDay() === 6) next.setUTCDate(next.getUTCDate() + 1);
+  return `Teşekkürler! Talebiniz ekibimize ulaştı. Şu an mesai dışındayız; ekibimiz ${DAY_NAMES[next.getUTCDay()]} 09:00'dan itibaren size dönecek.`;
 }

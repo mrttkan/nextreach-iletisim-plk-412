@@ -70,3 +70,20 @@ test('geçersiz e-posta ve eksik mesaj reddedilir', () => {
   const noMessage = submitLead(db, { ...sampleLead, message: '   ' });
   assert.equal(noMessage.ok, false);
 });
+
+test('talep alınırken log\'a telefon, e-posta ya da ad yazılmaz', () => {
+  setNow('2026-10-27T10:00:00.000Z');
+  const lines: string[] = [];
+  const write = process.stdout.write;
+  process.env.LOG_LEVEL = 'info';
+  process.stdout.write = ((chunk: string) => lines.push(String(chunk)) > 0) as typeof process.stdout.write;
+  try {
+    submitLead(freshDb(), sampleLead);
+  } finally {
+    process.stdout.write = write;
+    process.env.LOG_LEVEL = 'silent';
+  }
+  const output = lines.join('');
+  assert.match(output, /lead\.created/);
+  for (const secret of [sampleLead.phone, sampleLead.email, sampleLead.name]) assert.ok(!output.includes(secret), secret);
+});

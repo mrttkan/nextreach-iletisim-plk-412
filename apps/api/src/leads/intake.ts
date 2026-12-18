@@ -33,10 +33,11 @@ export function parseLeadInput(body: unknown): Result<LeadInput> {
   }
   const fields = body as Record<string, unknown>;
   const name = optionalText(fields.name);
-  const email = typeof fields.email === 'string' ? fields.email : '';
+  // İş kuralları: e-posta küçük harf, kırpılmış.
+  const email = typeof fields.email === 'string' ? fields.email.trim().toLowerCase() : '';
   const message = optionalText(fields.message);
   if (!name) return err(appError('validation', 'Ad alanı zorunlu'));
-  if (!EMAIL_PATTERN.test(email.trim())) return err(appError('validation', 'Geçerli bir e-posta adresi girin'));
+  if (!EMAIL_PATTERN.test(email)) return err(appError('validation', 'Geçerli bir e-posta adresi girin'));
   if (!message) return err(appError('validation', 'Mesaj alanı zorunlu'));
   return ok({
     name,
@@ -53,7 +54,8 @@ export function submitLead(db: DatabaseSync, body: unknown): Result<SubmitOutcom
   const parsed = parseLeadInput(body);
   if (!parsed.ok) return parsed;
   const input = parsed.value;
-  log.info('lead.received', input);
+  // KVKK: ad, e-posta, telefon log'a yazılmaz; talebe id ile atıf yapılır.
+  log.info('lead.received', { urgent: input.urgent, consent: input.consent });
 
   const at = now();
   const recent = findRecentByEmail(db, input.email, new Date(at.getTime() - DUPLICATE_WINDOW_MS));

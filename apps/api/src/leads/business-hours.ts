@@ -1,6 +1,8 @@
 const OPEN_HOUR = 9;
 const CLOSE_HOUR = 18;
 const MINUTE_MS = 60_000;
+// Mesai İstanbul saatiyle (UTC+3, yaz saati yok); sunucu UTC. Hesap İstanbul duvar saatinde yapılır.
+const ISTANBUL_OFFSET_MS = 3 * 60 * MINUTE_MS;
 
 export const URGENT_RESPONSE_MINUTES = 2 * 60;
 export const NORMAL_RESPONSE_MINUTES = 2 * (CLOSE_HOUR - OPEN_HOUR) * 60;
@@ -26,7 +28,7 @@ function moveIntoBusinessHours(date: Date): Date {
 }
 
 export function addBusinessMinutes(start: Date, minutes: number): Date {
-  let cursor = new Date(start);
+  let cursor = new Date(start.getTime() + ISTANBUL_OFFSET_MS);
   let remaining = minutes;
   while (remaining > 0) {
     cursor = moveIntoBusinessHours(cursor);
@@ -36,7 +38,7 @@ export function addBusinessMinutes(start: Date, minutes: number): Date {
     cursor = new Date(cursor.getTime() + used * MINUTE_MS);
     remaining -= used;
   }
-  return cursor;
+  return new Date(cursor.getTime() - ISTANBUL_OFFSET_MS);
 }
 
 export function responseDeadline(createdAt: Date, urgent: boolean): Date {
